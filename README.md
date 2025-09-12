@@ -11,7 +11,7 @@ This is an example project that demonstrates how to use zk-fetch on an Express.j
 1. Clone the repository:
 
     ```bash
-    git clone https://gitlab.reclaimprotocol.org/starterpacks/zkfetch-express-example
+    git clone https://github.com/reclaimprotocol/zkfetch-express-example
     ```
 
 2. Navigate into the project directory:
@@ -26,10 +26,10 @@ This is an example project that demonstrates how to use zk-fetch on an Express.j
     npm install
     ```
 
-4. Download the zk-circuits:
+4. Download the circuits:
 
     ```bash
-    npm run download:zk-circuits
+    npm run download:circuits
     ```
 
 5. Copy the `.env.example` file to `.env`: 
