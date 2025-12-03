@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -20,10 +21,10 @@ type ProofResponse struct {
 		} `json:"claimInfo"`
 		SignedClaim struct {
 			Claim struct {
-				Epoch       int    `json:"epoch"`
-				Identifier  string `json:"identifier"`
-				Owner       string `json:"owner"`
-				TimestampS  int64  `json:"timestampS"`
+				Epoch      int    `json:"epoch"`
+				Identifier string `json:"identifier"`
+				Owner      string `json:"owner"`
+				TimestampS int64  `json:"timestampS"`
 			} `json:"claim"`
 			Signatures []string `json:"signatures"`
 		} `json:"signedClaim"`
@@ -42,6 +43,23 @@ func main() {
 	socketPath := "/tmp/zkfetch.sock"
 	baseURL := "http://unix"
 
+	// Wait for socket to be available (for Docker orchestration)
+	fmt.Println("Waiting for socket to be available...")
+	maxWait := 30 * time.Second
+	waitInterval := 500 * time.Millisecond
+	startTime := time.Now()
+	for {
+		if _, err := os.Stat(socketPath); err == nil {
+			fmt.Println("Socket found!")
+			break
+		}
+		if time.Since(startTime) > maxWait {
+			fmt.Printf("Error: Socket %s not found after %v\n", socketPath, maxWait)
+			os.Exit(1)
+		}
+		time.Sleep(waitInterval)
+	}
+
 	// HTTP client over Unix domain socket with timeout
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -53,8 +71,8 @@ func main() {
 		Timeout:   60 * time.Second, // 60 second timeout for proof generation
 	}
 
-	fmt.Println("=== ZK-Fetch Client Demo ===\n")
-
+	fmt.Println("=== ZK-Fetch Client Demo ===")
+	fmt.Println()
 	// 1. Test root endpoint
 	fmt.Println("1. Testing root endpoint...")
 	rootResp, err := makeRequest(client, "GET", baseURL+"/", nil)
@@ -102,7 +120,7 @@ func main() {
 	fmt.Printf("  Owner: %s\n", proofData.TransformedProof.SignedClaim.Claim.Owner)
 	fmt.Printf("  Timestamp: %d\n", proofData.TransformedProof.SignedClaim.Claim.TimestampS)
 	fmt.Printf("  Signatures: %d signature(s)\n", len(proofData.TransformedProof.SignedClaim.Signatures))
-	
+
 	// Print context data if available
 	// if proofData.TransformedProof.ClaimInfo.Context != "" {
 	// 	fmt.Printf("\nContext:\n  %s\n", proofData.TransformedProof.ClaimInfo.Context)
@@ -117,8 +135,8 @@ func main() {
 		} `json:"claimInfo"`
 		SignedClaim struct {
 			Claim struct {
-				Identifier string `json:"identifier"`  // 0x + 64 hex
-				Owner      string `json:"owner"`       // 0x + 40 hex
+				Identifier string `json:"identifier"` // 0x + 64 hex
+				Owner      string `json:"owner"`      // 0x + 40 hex
 				TimestampS uint32 `json:"timestampS"`
 				Epoch      uint32 `json:"epoch"`
 			} `json:"claim"`

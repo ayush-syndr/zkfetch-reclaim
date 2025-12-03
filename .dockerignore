@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.env
+*.log
+.DS_Store
+a.txt
+contract.sol
+script.js
+test.js
+README.md
+Dockerfile.client
+Dockerfile
+
