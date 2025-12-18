@@ -1,0 +1,47 @@
+services:
+  express-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zkfetch-express
+    environment:
+      - APP_ID=${APP_ID}
+      - APP_SECRET=${APP_SECRET}
+      - GETH_RPC_URL=${GETH_RPC_URL:-https://eth.llamarpc.com}
+      - SOCKET_PATH=/tmp/zkfetch.sock
+      # Don't set PORT - this enables Unix socket mode
+    volumes:
+      # Shared volume for Unix domain socket
+      - socket-volume:/tmp
+    restart: unless-stopped
+    networks:
+      - zkfetch-network
+    healthcheck:
+      test: ["CMD", "test", "-S", "/tmp/zkfetch.sock"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  go-client:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    container_name: zkfetch-go-client
+    depends_on:
+      express-server:
+        condition: service_healthy
+    volumes:
+      # Shared volume for Unix domain socket
+      - socket-volume:/tmp
+    restart: "no"  # Run once and exit
+    networks:
+      - zkfetch-network
+
+volumes:
+  socket-volume:
+    driver: local
+
+networks:
+  zkfetch-network:
+    driver: bridge

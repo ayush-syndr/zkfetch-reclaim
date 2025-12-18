@@ -95,41 +95,61 @@ app.get('/getBlockNumber', async (_: Request, res: Response) => {
 });
 
 
+const PORT = process.env.PORT ? parseInt(process.env.PORT) : null;
 const SOCKET_PATH = process.env.SOCKET_PATH || '/tmp/zkfetch.sock';
 
-// Remove existing socket file if it exists (from previous run)
-if (fs.existsSync(SOCKET_PATH)) {
-  try {
-    fs.unlinkSync(SOCKET_PATH);
-  } catch (err) {
-    console.error(`Failed to remove existing socket at ${SOCKET_PATH}:`, err);
-    process.exit(1);
-  }
-}
+// Start server on HTTP port (if PORT is set) or Unix domain socket
+if (PORT) {
+  // HTTP mode - for standalone Docker server
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`App is listening on HTTP port ${PORT}`);
+  });
 
-// Start server on Unix domain socket
-const server = app.listen(SOCKET_PATH, () => {
-  try {
-    // Ensure broad permissions so other local processes can connect
-    fs.chmodSync(SOCKET_PATH, 0o777);
-  } catch (err) {
-    console.warn(`Failed to chmod ${SOCKET_PATH}:`, err);
-  }
-  console.log(`App is listening on unix socket ${SOCKET_PATH}`);
-});
+  // Cleanup on shutdown
+  const cleanup = () => {
+    server.close(() => {
+      process.exit(0);
+    });
+  };
 
-// Cleanup socket on shutdown
-const cleanup = () => {
-  try {
-    if (fs.existsSync(SOCKET_PATH)) {
+  process.on('SIGINT', cleanup);
+  process.on('SIGTERM', cleanup);
+} else {
+  // Unix socket mode - for docker-compose with Go client
+  // Remove existing socket file if it exists (from previous run)
+  if (fs.existsSync(SOCKET_PATH)) {
+    try {
       fs.unlinkSync(SOCKET_PATH);
+    } catch (err) {
+      console.error(`Failed to remove existing socket at ${SOCKET_PATH}:`, err);
+      process.exit(1);
     }
-  } catch (err) {
-    console.warn(`Failed to cleanup socket ${SOCKET_PATH}:`, err);
-  } finally {
-    process.exit(0);
   }
-};
 
-process.on('SIGINT', cleanup);
-process.on('SIGTERM', cleanup);
+  // Start server on Unix domain socket
+  const server = app.listen(SOCKET_PATH, () => {
+    try {
+      // Ensure broad permissions so other local processes can connect
+      fs.chmodSync(SOCKET_PATH, 0o777);
+    } catch (err) {
+      console.warn(`Failed to chmod ${SOCKET_PATH}:`, err);
+    }
+    console.log(`App is listening on unix socket ${SOCKET_PATH}`);
+  });
+
+  // Cleanup socket on shutdown
+  const cleanup = () => {
+    try {
+      if (fs.existsSync(SOCKET_PATH)) {
+        fs.unlinkSync(SOCKET_PATH);
+      }
+    } catch (err) {
+      console.warn(`Failed to cleanup socket ${SOCKET_PATH}:`, err);
+    } finally {
+      process.exit(0);
+    }
+  };
+
+  process.on('SIGINT', cleanup);
+  process.on('SIGTERM', cleanup);
+}
