@@ -6,7 +6,8 @@
     "start": "ts-node index.ts",
     "build": "tsc",
     "download:circuits": "node node_modules/@reclaimprotocol/zk-fetch/scripts/download-files",
-    "dev": "ts-node-dev --respawn --transpile-only index.ts"
+    "dev": "ts-node-dev --respawn --transpile-only index.ts",
+    "avenia": "ts-node avenia.ts"
   },
   "keywords": [],
   "author": "",
