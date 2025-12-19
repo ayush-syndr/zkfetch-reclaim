@@ -1,25 +1,8 @@
 import * as readline from 'readline';
+import { makeAuthenticatedRequest, loadPrivateKey } from './apiKeyAuth';
 
 const API_BASE_URL = 'https://api.sandbox.avenia.io:10952/v2';
-const AUTH_BASE_URL = `${API_BASE_URL}/auth`;
 const ACCOUNT_BASE_URL = `${API_BASE_URL}/account`;
-
-interface LoginResponse {
-  message?: string;
-  error?: string;
-}
-
-interface ValidateLoginResponse {
-  accessToken: string;
-  refreshToken: string;
-  error?: string;
-}
-
-interface RefreshTokenResponse {
-  accessToken: string;
-  refreshToken: string;
-  error?: string;
-}
 
 interface CreateBeneficiaryWalletResponse {
   id: string;
@@ -87,138 +70,41 @@ class ReadlineInterface {
   }
 }
 
-async function login(email: string, password: string): Promise<LoginResponse> {
-  try {
-    const response = await fetch(`${AUTH_BASE_URL}/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        password,
-      }),
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { error: data.error || data.message || 'Login failed' };
-    }
-
-    return data;
-  } catch (error) {
-    return { error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` };
-  }
-}
-
-async function validateLogin(email: string, emailToken: string): Promise<ValidateLoginResponse> {
-  try {
-    const response = await fetch(`${AUTH_BASE_URL}/validate-login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        email,
-        emailToken,
-      }),
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        accessToken: '', 
-        refreshToken: '', 
-        error: data.error || data.message || 'Validation failed' 
-      };
-    }
-
-    return data as ValidateLoginResponse;
-  } catch (error) {
-    return { 
-      accessToken: '', 
-      refreshToken: '', 
-      error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` 
-    };
-  }
-}
-
-async function refreshToken(refreshToken: string): Promise<RefreshTokenResponse> {
-  try {
-    const response = await fetch(`${AUTH_BASE_URL}/refresh`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        refreshToken,
-      }),
-    });
-
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        accessToken: '', 
-        refreshToken: '', 
-        error: data.error || data.message || 'Token refresh failed' 
-      };
-    }
-
-    return data as RefreshTokenResponse;
-  } catch (error) {
-    return { 
-      accessToken: '', 
-      refreshToken: '', 
-      error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` 
-    };
-  }
-}
-
 async function createBeneficiaryWallet(
-  accessToken: string,
+  apiKey: string,
   walletAddress: string,
   alias?: string,
   description?: string
 ): Promise<CreateBeneficiaryWalletResponse> {
   try {
-    const response = await fetch(`${ACCOUNT_BASE_URL}/beneficiaries/wallets/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        alias: alias || 'My External Wallet',
-        description: description || 'External wallet for USDC on ETHEREUM',
-        walletAddress: walletAddress,
-        walletChain: 'ETHEREUM',
-        walletMemo: '',
-      }),
-    });
+    const requestUri = '/v2/account/beneficiaries/wallets/';
+    const body = {
+      alias: alias || 'My External Wallet',
+      description: description || 'External wallet for USDC on ETHEREUM',
+      walletAddress: walletAddress,
+      walletChain: 'ETHEREUM',
+      walletMemo: '',
+    };
 
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        id: '', 
-        error: data.error || data.message || 'Failed to create beneficiary wallet' 
-      };
-    }
+    const { data } = await makeAuthenticatedRequest<CreateBeneficiaryWalletResponse>(
+      apiKey,
+      `${ACCOUNT_BASE_URL}/beneficiaries/wallets/`,
+      'POST',
+      requestUri,
+      body
+    );
 
-    return data as CreateBeneficiaryWalletResponse;
+    return data;
   } catch (error) {
     return { 
       id: '', 
-      error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` 
+      error: error instanceof Error ? error.message : 'Unknown error'
     };
   }
 }
 
 async function getFixedRateQuote(
-  accessToken: string,
+  apiKey: string,
   params: FixedRateQuoteParams
 ): Promise<FixedRateQuoteResponse> {
   try {
@@ -230,83 +116,68 @@ async function getFixedRateQuote(
       inputAmount: params.inputAmount,
       inputThirdParty: params.inputThirdParty,
       outputThirdParty: params.outputThirdParty,
-      blockchainSendMethod: params.blockchainSendMethod,
+      blockchainSendMethod: "PERMIT",
     });
 
-    const response = await fetch(`${ACCOUNT_BASE_URL}/quote/fixed-rate?${queryParams.toString()}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-    });
+    const requestUri = `/v2/account/quote/fixed-rate?${queryParams.toString()}`;
 
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        error: data.error || data.message || 'Failed to get fixed rate quote' 
-      };
-    }
+    const { data } = await makeAuthenticatedRequest<FixedRateQuoteResponse>(
+      apiKey,
+      `${ACCOUNT_BASE_URL}/quote/fixed-rate?${queryParams.toString()}`,
+      'GET',
+      requestUri
+    );
 
-    return data as FixedRateQuoteResponse;
+    return data;
   } catch (error) {
     return { 
-      error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` 
+      error: error instanceof Error ? error.message : 'Unknown error'
     };
   }
 }
 
 async function createTicket(
-  accessToken: string,
+  apiKey: string,
   params: CreateTicketParams
 ): Promise<CreateTicketResponse> {
   try {
-    const response = await fetch(`${ACCOUNT_BASE_URL}/tickets/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+    const requestUri = '/v2/account/tickets/';
+    const body = {
+      quoteToken: params.quoteToken,
+      ticketBlockchainInput: {
+        walletAddress: params.walletAddress,
+        permit: {
+          r: params.permit.r,
+          s: params.permit.s,
+          v: params.permit.v,
+          nonce: params.permit.nonce,
+          deadline: params.permit.deadline,
+        },
       },
-      body: JSON.stringify({
-        quoteToken: params.quoteToken,
-        ticketBlockchainInput: {
-          walletAddress: params.walletAddress,
-          permit: {
-            r: params.permit.r,
-            s: params.permit.s,
-            v: params.permit.v,
-            nonce: params.permit.nonce,
-            deadline: params.permit.deadline,
-          },
-        },
-        ticketBlockchainOutput: {
-          beneficiaryWalletId: params.beneficiaryWalletId,
-        },
-      }),
-    });
+      ticketBlockchainOutput: {
+        beneficiaryWalletId: params.beneficiaryWalletId,
+      },
+    };
 
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        id: '', 
-        expiration: '',
-        error: data.error || data.message || 'Failed to create ticket' 
-      };
-    }
+    const { data } = await makeAuthenticatedRequest<CreateTicketResponse>(
+      apiKey,
+      `${ACCOUNT_BASE_URL}/tickets/`,
+      'POST',
+      requestUri,
+      body
+    );
 
-    return data as CreateTicketResponse;
+    return data;
   } catch (error) {
     return { 
       id: '', 
       expiration: '',
-      error: `Network error: ${error instanceof Error ? error.message : 'Unknown error'}` 
+      error: error instanceof Error ? error.message : 'Unknown error'
     };
   }
 }
 
-async function createBeneficiaryWalletFlow(accessToken: string, rl: ReadlineInterface): Promise<string | null> {
+async function createBeneficiaryWalletFlow(apiKey: string, rl: ReadlineInterface): Promise<string | null> {
   try {
     console.log('\n=== Create Beneficiary Wallet ===\n');
     
@@ -321,10 +192,17 @@ async function createBeneficiaryWalletFlow(accessToken: string, rl: ReadlineInte
     const description = await rl.question('Enter description (optional, press Enter for default): ') || undefined;
 
     console.log('\nCreating beneficiary wallet...');
-    const result = await createBeneficiaryWallet(accessToken, walletAddress, alias, description);
+    const result = await createBeneficiaryWallet(apiKey, walletAddress, alias, description);
 
     if (result.error) {
-      console.error(`Failed to create beneficiary wallet: ${result.error}`);
+      console.error(`\n❌ Failed to create beneficiary wallet: ${result.error}`);
+      if (result.error.includes('Unauthorized') || result.error.includes('401')) {
+        console.error('\n💡 Troubleshooting tips:');
+        console.error('1. Verify your API Key UUID is correct');
+        console.error('2. Ensure your private key matches the public key registered with this API Key');
+        console.error('3. Check that your API Key is active and not revoked');
+        console.error('4. Verify your IP address is allowed (if IP whitelisting is configured)\n');
+      }
       return null;
     }
 
@@ -338,7 +216,7 @@ async function createBeneficiaryWalletFlow(accessToken: string, rl: ReadlineInte
   }
 }
 
-async function getFixedRateQuoteFlow(accessToken: string, rl: ReadlineInterface): Promise<FixedRateQuoteResponse | null> {
+async function getFixedRateQuoteFlow(apiKey: string, rl: ReadlineInterface): Promise<FixedRateQuoteResponse | null> {
   try {
     console.log('\n=== Get Fixed Rate Quote ===\n');
     
@@ -349,7 +227,7 @@ async function getFixedRateQuoteFlow(accessToken: string, rl: ReadlineInterface)
     const inputThirdParty = await rl.question('Enter input third party (true/false, default: false): ') || 'false';
     const outputThirdParty = await rl.question('Enter output third party (true/false, default: false): ') || 'false';
     const outputPaymentMethod = await rl.question('Enter output payment method (e.g., POLYGON, ETHEREUM): ');
-    const blockchainSendMethod = await rl.question('Enter blockchain send method (e.g., POLYGON, ETHEREUM): ');
+    const blockchainSendMethod = await rl.question('Enter blockchain send method (e.g., PERMIT): ');
 
     if (!inputCurrency || !inputPaymentMethod || !inputAmount || !outputCurrency || !outputPaymentMethod  || !blockchainSendMethod) {
       console.error('Error: All required fields must be provided');
@@ -357,7 +235,7 @@ async function getFixedRateQuoteFlow(accessToken: string, rl: ReadlineInterface)
     }
 
     console.log('\nGetting fixed rate quote...');
-    const result = await getFixedRateQuote(accessToken, {
+    const result = await getFixedRateQuote(apiKey, {
       inputCurrency,
       inputPaymentMethod,
       outputCurrency,
@@ -384,7 +262,7 @@ async function getFixedRateQuoteFlow(accessToken: string, rl: ReadlineInterface)
 }
 
 async function createTicketFlow(
-  accessToken: string,
+  apiKey: string,
   quoteToken: string,
   beneficiaryWalletId: string,
   rl: ReadlineInterface
@@ -423,7 +301,7 @@ async function createTicketFlow(
     };
 
     console.log('\nCreating ticket...');
-    const result = await createTicket(accessToken, {
+    const result = await createTicket(apiKey, {
       quoteToken,
       walletAddress,
       permit,
@@ -446,87 +324,76 @@ async function createTicketFlow(
   }
 }
 
-async function loginFlow(): Promise<{ accessToken: string; refreshToken: string } | null> {
+async function apiKeyFlow(): Promise<void> {
   const rl = new ReadlineInterface();
 
   try {
-    console.log('\n=== Avenia Login ===\n');
-    const email = await rl.question('Enter your email: ');
-    const password = await rl.question('Enter your password: ');
-
-    if (!email || !password) {
-      console.error('Error: Email and password are required');
-      return null;
+    console.log('\n=== Avenia API Key Workflow ===\n');
+    
+    // Check if private key exists
+    try {
+      loadPrivateKey();
+      console.log('✓ Private key found\n');
+    } catch (error) {
+      console.error('❌ Private key not found!');
+      console.error('Please generate a key pair first by running: npm run generate-keys');
+      console.error('Or: ts-node generateKeys.ts\n');
+      return;
     }
 
-    await login(email, password);
-    console.log('Login successful! Please check your email for the authorization token.\n');
+    const apiKey = await rl.question('Enter your API Key UUID: ');
 
-    const emailToken = await rl.question('Enter the token from your email: ');
-
-    if (!emailToken) {
-      console.error('Error: Email token is required');
-      return null;
+    if (!apiKey) {
+      console.error('Error: API Key is required');
+      return;
     }
 
-    console.log('\nValidating login...');
-    const validateResult = await validateLogin(email, emailToken);
-
-    if (validateResult.error) {
-      console.error(`Validation failed: ${validateResult.error}`);
-      return null;
+    // Validate that it looks like a UUID (not a public key)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(apiKey.trim())) {
+      console.error('\n❌ Error: Invalid API Key format!');
+      console.error('The API Key should be a UUID (e.g., dc96d0f8-ac73-4abe-ade3-c6d14e3e22fb)');
+      console.error('\nNote: You entered what looks like a public key.');
+      console.error('After registering your public key with Avenia API, you receive an API Key UUID.');
+      console.error('Use that UUID here, not the public key itself.\n');
+      return;
     }
 
-    console.log('Login validated successfully!\n');
-    console.log('Access Token:', validateResult.accessToken);
-    console.log('Refresh Token:', validateResult.refreshToken);
-    console.log('\nRemember not to share these tokens with anyone.\n');
-
-    const tokens = {
-      accessToken: validateResult.accessToken,
-      refreshToken: validateResult.refreshToken,
-    };
+    console.log('\n✓ Using API Key:', apiKey.trim());
 
     // Step 1: Run beneficiary wallet creation workflow
-    const beneficiaryWalletId = await createBeneficiaryWalletFlow(tokens.accessToken, rl);
+    const beneficiaryWalletId = await createBeneficiaryWalletFlow(apiKey.trim(), rl);
     
     if (!beneficiaryWalletId) {
       console.error('Failed to create beneficiary wallet. Cannot proceed.');
-      return null;
+      return;
     }
 
     // Step 2: Get fixed rate quote
-    const quote = await getFixedRateQuoteFlow(tokens.accessToken, rl);
+    const quote = await getFixedRateQuoteFlow(apiKey.trim(), rl);
     
     if (!quote || !quote.quoteToken) {
       console.error('Failed to get quote or quote token is missing. Cannot proceed.');
-      return null;
+      return;
     }
 
     // Step 3: Create ticket
-    await createTicketFlow(tokens.accessToken, quote.quoteToken, beneficiaryWalletId, rl);
+    await createTicketFlow(apiKey.trim(), quote.quoteToken, beneficiaryWalletId, rl);
 
-    return tokens;
+    console.log('\n✓ Workflow completed successfully!');
   } catch (error) {
-    console.error('Error during login flow:', error);
-    return null;
+    console.error('Error during workflow:', error);
   } finally {
     rl.close();
   }
 }
 
-export { login, validateLogin, refreshToken, loginFlow, createBeneficiaryWallet, createBeneficiaryWalletFlow, getFixedRateQuote, getFixedRateQuoteFlow, createTicket, createTicketFlow };
+export { createBeneficiaryWallet, createBeneficiaryWalletFlow, getFixedRateQuote, getFixedRateQuoteFlow, createTicket, createTicketFlow, apiKeyFlow };
 
 if (require.main === module) {
-  loginFlow()
-    .then((tokens) => {
-      if (tokens) {
-        console.log('\nLogin process completed successfully!');
-        process.exit(0);
-      } else {
-        console.log('\nLogin process failed.');
-        process.exit(1);
-      }
+  apiKeyFlow()
+    .then(() => {
+      process.exit(0);
     })
     .catch((error) => {
       console.error('Unexpected error:', error);
